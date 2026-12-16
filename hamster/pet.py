@@ -18,6 +18,7 @@ except ImportError:  # not on macOS / pyobjc missing: walk only on the screen bo
 
 GRAVITY = 1900.0
 WALK_SPEED = 65.0
+SPEECH_ENABLED = False   # speech bubbles are switched off for now
 
 PHRASES_RANDOM = ["Pobierz mnie!", "Chomikuj wszystko!", "Mam pełne policzki!", "Gdzie moje ziarenka?",
                   "Nudzę się...", "Zbieram pliki!", "Pi pi!", "Ale tu wysoko!", "Pogłaszcz mnie!"]
@@ -162,6 +163,8 @@ class HamsterPet(QWidget):
         self.set_state(choice)
 
     def say(self, text, seconds=2.6):
+        if not SPEECH_ENABLED:
+            return
         self.bubble, self.bubble_left = text, seconds
 
     def jump_to(self, tx, ty):
@@ -358,7 +361,7 @@ class HamsterPet(QWidget):
             self.hx = max(g.left() + 40, min(g.right() - 40, self.hx))
             self.vx = -self.vx * 0.5
         if self.hy < g.top() + 60 and self.vy < 0:
-            self.hy, self.vy = g.top() + 60, 0
+            self.hy, self.vy = g.top() + 60, -self.vy * 0.6   # bounce off the top
         if self.vy <= 0:
             return
         best, best_y = None, None

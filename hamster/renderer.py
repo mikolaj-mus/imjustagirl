@@ -94,6 +94,8 @@ class HamsterRenderer:
         self._paws(p, cx, cy, bw, bh, fs, pose)
         self._feet(p, cx, cy, gy, bw, bh, pose, behind=False)
         self._face(p, cx, cy, bw, bh, fs, pose)
+        if name == "eat":
+            self._eat_seed(p, cx, cy, bh, fs, t)
         self._bow(p, cx + bw * 0.6 + fs * 0.6, cy - bh * 0.9, R * 0.34, t, name)
         self._extras(p, cx, cy, bw, bh, pose)
         p.restore()
@@ -206,9 +208,7 @@ class HamsterRenderer:
             if name == "walk":
                 ph = math.sin(t * 11 + (0 if side < 0 else math.pi))
                 dx, dy = ph * 5, max(0.0, ph) * -3
-            if behind:  # rear feet, peeking out a little wider
-                self._foot(p, cx + side * bw * 0.62 - dx * 0.6, gy - 6 + min(0.0, -dy), r * 0.85)
-            else:
+            if not behind:  # only two feet: no rear feet peeking out
                 self._foot(p, cx + side * bw * 0.3 + dx + pose.turn * 4, gy - 4 + dy, r)
 
     def _paw(self, p, x, y, r):
@@ -222,12 +222,7 @@ class HamsterRenderer:
         r = R * 0.11
         if name == "sleep":
             return
-        if name == "eat":
-            bob = math.sin(t * 14) * 1.5
-            sx, sy = cx + fs * 1.1, cy + bh * 0.52 + bob
-            self._seed(p, sx, sy - r * 1.2, R * 0.2, math.sin(t * 3) * 15)
-            self._paw(p, sx - r * 1.2, sy, r)
-            self._paw(p, sx + r * 1.2, sy, r)
+        if name == "eat":   # drawn after the face, see _eat_seed
             return
         if name == "wave":
             sh = QPointF(cx + bw * 0.75, cy + bh * 0.15)
@@ -244,6 +239,18 @@ class HamsterRenderer:
             return
         for side in (-1, 1):
             self._paw(p, cx + side * bw * 0.2 + fs, cy + bh * 0.62, r)
+
+    def _eat_seed(self, p, cx, cy, bh, fs, t):
+        """Seed held up to the mouth with both paws, below the nose, nibbled."""
+        R = self.R
+        chew = math.sin(t * 20) * 1.2
+        nx, ny = cx + fs * 1.25, cy + bh * 0.3 + chew
+        bob = math.sin(t * 14) * 1.0
+        sx, sy = nx, ny + R * 0.3 + bob
+        self._seed(p, sx, sy, R * 0.17, 75 + math.sin(t * 3) * 10)
+        r = R * 0.11
+        self._paw(p, sx - R * 0.2, sy + R * 0.04, r)
+        self._paw(p, sx + R * 0.2, sy + R * 0.04, r)
 
     def _seed(self, p, x, y, r, angle):
         p.save()
