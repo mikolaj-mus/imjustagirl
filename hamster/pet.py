@@ -18,6 +18,7 @@ except ImportError:  # not on macOS / pyobjc missing: walk only on the screen bo
 
 GRAVITY = 1900.0
 WALK_SPEED = 65.0
+RUN_SPEED = WALK_SPEED * 1.9   # running: a bit faster than walking
 SPEECH_ENABLED = False   # speech bubbles are switched off for now
 
 PHRASES_RANDOM = ["Pobierz mnie!", "Chomikuj wszystko!", "Mam pełne policzki!", "Gdzie moje ziarenka?",
@@ -142,9 +143,19 @@ class HamsterPet(QWidget):
         self.state_left = duration if duration is not None else {
             "walk": random.uniform(3, 9), "idle": random.uniform(2, 5), "eat": random.uniform(4, 6),
             "sleep": random.uniform(15, 35), "wave": 2.6, "happy": 2.0, "scared": 1.0, "land": 0.25,
+            "run": random.uniform(2.0, 4.0), "bath": random.uniform(9, 15),
         }.get(name, 1.0)
         if name == "walk":
             self.edge_handled = False
+        if name == "run":   # run in the direction with more room
+            g = self._screen_geo()
+            lo, hi = g.left(), g.right()
+            w = self.windows.get(self.platform)
+            if w:
+                lo, hi = max(lo, w[0]), min(hi, w[1])
+            room = (self.hx - lo) if self.facing < 0 else (hi - self.hx)
+            if room < 180:
+                self.facing *= -1
         if name == "eat" and random.random() < 0.6:
             self.say(random.choice(PHRASES_EAT))
 
@@ -155,7 +166,8 @@ class HamsterPet(QWidget):
             self.idle_count = 0
             self.set_state("sleep")
             return
-        choice = random.choices(["walk", "idle", "eat", "sleep"], [50, 28, 14, 6])[0]
+        choice = random.choices(["walk", "idle", "eat", "sleep", "run", "bath"],
+                                [44, 24, 12, 6, 9, 6])[0]
         if choice == "walk":
             if random.random() < 0.4:
                 self.facing *= -1
@@ -238,7 +250,7 @@ class HamsterPet(QWidget):
         self.look[1] += (tl[1] - self.look[1]) * min(1, dt * 10)
 
         # head turning: towards walk direction, else towards a nearby cursor
-        if self.state == "walk":
+        if self.state in ("walk", "run"):
             target_turn = self.facing * 1.0
         elif self.state in ("jump", "fall"):
             target_turn = self.facing * 0.6
@@ -253,6 +265,9 @@ class HamsterPet(QWidget):
             return
 
         hover = d < 45
+        if self.state == "bath":     # busy singing in the tub: no reactions
+            self.hovering = hover
+            return
         if hover and not self.hovering:
             if self.state == "sleep":
                 self.say(random.choice(PHRASES_WAKE))
@@ -281,12 +296,27 @@ class HamsterPet(QWidget):
             return
         if self.state == "walk":
             self._walk(dt)
+        elif self.state == "run":
+            self._run(dt)
         self.state_left -= dt
         if self.state_left <= 0:
             if self.state in ("land", "scared", "wave", "happy"):
                 self.set_state("idle", random.uniform(0.8, 2.0))
             else:
                 self.next_state()
+
+    def _run(self, dt):
+        """Short sprint in one direction; stops at the edge of the screen or window."""
+        g = self._screen_geo()
+        nx = self.hx + self.facing * RUN_SPEED * dt
+        edge = nx < g.left() + 45 or nx > g.right() - 45
+        w = self.windows.get(self.platform)
+        if w and ((self.facing < 0 and nx < w[0] + 22) or (self.facing > 0 and nx > w[1] - 22)):
+            edge = True
+        if edge:
+            self.set_state("idle", random.uniform(1.0, 2.0))
+            return
+        self.hx = nx
 
     def _walk(self, dt):
         g = self._screen_geo()
@@ -346,7 +376,7 @@ class HamsterPet(QWidget):
                 self.hy = float(top)
                 return
             self.platform = None        # window moved / closed / walked off it
-            self.vx = self.facing * WALK_SPEED if self.state == "walk" else 0.0
+            self.vx = {"walk": WALK_SPEED, "run": RUN_SPEED}.get(self.state, 0.0) * self.facing
             self.vy = 0.0
             self.set_state("fall", 99)
             if random.random() < 0.5:
@@ -478,6 +508,8 @@ class HamsterPet(QWidget):
         m.addAction("Śpij (sleep)", lambda: self.platform and self.set_state("sleep"))
         m.addAction("Skacz (jump)", lambda: self.platform and self.hop(0, -650))
         m.addAction("Spaceruj (walk)", lambda: self.platform and self.set_state("walk"))
+        m.addAction("Biegaj (run)", lambda: self.platform and self.set_state("run"))
+        m.addAction("Kąpiel (bath)", lambda: self.platform and self.set_state("bath"))
         m.addSeparator()
         m.addAction("Zakończ (quit)", QGuiApplication.quit)
         m.exec(pos)

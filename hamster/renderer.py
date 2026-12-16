@@ -48,6 +48,12 @@ class HamsterRenderer:
                 continue
             ang = math.atan2(y, x) + rnd.uniform(-0.5, 0.5)
             self.fur.append((x, y, ang, rnd.uniform(0.04, 0.08), rnd.random() < 0.55))
+        # bath: rising soap bubbles (x, speed, size, phase) and foam on the tub rim
+        self.bubbles = [(rnd.uniform(-1.1, 1.1), rnd.uniform(0.25, 0.55), rnd.uniform(2.5, 7.5),
+                         rnd.random()) for _ in range(16)]
+        self.foam = [(rnd.uniform(-1.0, 1.0), rnd.uniform(0.6, 1.0), rnd.uniform(0, 6.28))
+                     for _ in range(26)]
+        self.drops = [(rnd.uniform(-1, 1), rnd.uniform(1.6, 2.4), rnd.random()) for _ in range(14)]
         # Fluff sticking out of the silhouette
         self.fluff = [(i / 90 * 2 * math.pi + rnd.uniform(-0.03, 0.03),
                        rnd.uniform(0.02, 0.055)) for i in range(70)]
@@ -65,6 +71,14 @@ class HamsterRenderer:
             bh *= 1 - 0.02 * math.sin(t * 22)
         elif name in ("idle", "wave", "eat"):
             bh *= 1 + 0.015 * math.sin(t * 3)
+        elif name == "run":
+            lift = abs(math.sin(t * 17)) * 6.0
+            bh *= 1 - 0.04 * math.sin(t * 34)
+            bw *= 1 + 0.03 * math.sin(t * 34)
+        elif name == "bath":
+            lift = 14.0                     # sitting up in the tub
+            cx += math.sin(t * 2.2) * 2.5   # swaying to the music
+            bh *= 1 + 0.02 * math.sin(t * 6)
         elif name == "sleep":
             bw *= 1.12
             bh *= 0.84 + 0.02 * math.sin(t * 1.8)
@@ -86,17 +100,33 @@ class HamsterRenderer:
         cy = gy - bh - lift - 4
         fs = pose.turn * bw * 0.16      # how far facial features shift sideways
 
+        direction = 1 if pose.turn >= 0 else -1
         if pose.shadow > 0.01:
-            self._shadow(p, cx, gy, bw, pose.shadow * (1 - lift / 40))
+            sw = bw * 1.35 if name == "bath" else bw
+            self._shadow(p, cx, gy, sw, pose.shadow * (1 - (0 if name == "bath" else lift) / 40))
+        if name == "run":   # lean forward while running
+            p.translate(cx, gy)
+            p.rotate(direction * 8)
+            p.translate(-cx, -gy)
+            self._speed_lines(p, cx, cy, bw, bh, direction, t)
+        if name == "bath":
+            self._shower(p, cx, cy, bw, bh, t)
         self._feet(p, cx, cy, gy, bw, bh, pose, behind=True)
         self._ears(p, cx, cy, bw, bh, fs)
         body = self._body(p, cx, cy, bw, bh, fs, pose)
+        if name == "bath":
+            self._head_foam(p, cx + fs * 0.3, cy - bh * 0.82, bw, t)
         self._paws(p, cx, cy, bw, bh, fs, pose)
         self._feet(p, cx, cy, gy, bw, bh, pose, behind=False)
         self._face(p, cx, cy, bw, bh, fs, pose)
         if name == "eat":
             self._eat_seed(p, cx, cy, bh, fs, t)
-        self._bow(p, cx + bw * 0.6 + fs * 0.6, cy - bh * 0.9, R * 0.34, t, name)
+        if name == "run":
+            self._headband(p, cx, cy, bw, bh, fs, direction, t, body)
+        else:
+            self._bow(p, cx + bw * 0.6 + fs * 0.6, cy - bh * 0.9, R * 0.34, t, name)
+        if name == "bath":
+            self._tub(p, cx, gy, bw, t)
         self._extras(p, cx, cy, bw, bh, pose)
         p.restore()
         return body
@@ -203,11 +233,16 @@ class HamsterRenderer:
                 for side in (-1, 1):
                     self._foot(p, cx + side * bw * 0.7, gy - 4, r * 0.9)
             return
+        if name == "bath":
+            return
         for side in (-1, 1):
             dx, dy = 0.0, 0.0
             if name == "walk":
                 ph = math.sin(t * 11 + (0 if side < 0 else math.pi))
                 dx, dy = ph * 5, max(0.0, ph) * -3
+            elif name == "run":
+                ph = math.sin(t * 17 + (0 if side < 0 else math.pi))
+                dx, dy = ph * 9, max(0.0, ph) * -6
             if not behind:  # only two feet: no rear feet peeking out
                 self._foot(p, cx + side * bw * 0.3 + dx + pose.turn * 4, gy - 4 + dy, r)
 
@@ -232,6 +267,13 @@ class HamsterRenderer:
             self._paw(p, pw.x(), pw.y(), r * 1.1)
             self._paw(p, cx - bw * 0.22 + fs, cy + bh * 0.6, r)
             return
+        if name == "run":
+            for side in (-1, 1):
+                pump = math.sin(t * 17 + (math.pi if side > 0 else 0)) * 4
+                self._paw(p, cx + side * bw * 0.32 + fs + pump, cy + bh * 0.5 - abs(pump) * 0.5, r)
+            return
+        if name == "bath":
+            return      # drawn on the tub rim, see _tub
         if name in ("drag", "fall", "jump", "scared"):
             for side in (-1, 1):
                 wig = math.sin(t * 22 + side * 1.3) * 3
@@ -269,7 +311,7 @@ class HamsterRenderer:
         R, t, name = self.R, pose.t, pose.name
         lx, ly = pose.look
         closed = pose.blink or name == "sleep"
-        happy = name == "happy"
+        happy = name in ("happy", "bath")
         scale = 1.15 if name == "scared" else 1.0
         rx, ry = R * 0.31 * scale, R * 0.33 * scale
         eye_y = cy - bh * 0.1
@@ -335,6 +377,15 @@ class HamsterRenderer:
         if name == "scared":
             p.setBrush(_c("#5a2a2e"))
             p.drawEllipse(QPointF(nx, ny + R * 0.2), R * 0.04, R * 0.05)
+        elif name == "bath":     # singing
+            open_ = 0.5 + 0.5 * abs(math.sin(t * 5))
+            p.setPen(QPen(_c("#7a3b44"), 0.8))
+            p.setBrush(_radial(QPointF(nx, ny + R * 0.22), R * 0.1,
+                               [(0, _c("#c2566a")), (1, _c("#5a1f2a"))]))
+            p.drawEllipse(QPointF(nx, ny + R * 0.21), R * 0.07, R * 0.09 * open_)
+        elif name == "run":      # puffing
+            p.setBrush(_c("#5a2a2e"))
+            p.drawEllipse(QPointF(nx, ny + R * 0.19), R * 0.035, R * 0.035 * (1 + abs(math.sin(t * 17))))
 
         # whiskers
         p.setPen(QPen(_c((255, 255, 255), 120), 0.8))
@@ -383,6 +434,166 @@ class HamsterRenderer:
         p.drawRoundedRect(QRectF(-s * 0.24, -s * 0.24, s * 0.48, s * 0.46), s * 0.18, s * 0.18)
         p.restore()
 
+    # ------------------------------------------------------------- running
+    def _headband(self, p, cx, cy, bw, bh, fs, direction, t, body):
+        """Sporty terry-cloth sweatband around the forehead, knot tails flying behind."""
+        R = self.R
+        # tails behind the head (opposite to the running direction)
+        kx, ky = cx - direction * bw * 0.93, cy - bh * 0.6
+        for k, (ang, ln) in enumerate(((0.25, 1.0), (-0.15, 0.85))):
+            flap = math.sin(t * 26 + k * 1.7) * 5
+            tip = QPointF(kx - direction * R * 0.75 * ln, ky + ang * R + flap)
+            tail = QPainterPath(QPointF(kx, ky - R * 0.06))
+            tail.quadTo(QPointF((kx + tip.x()) / 2, ky - R * 0.12 + flap * 0.4), tip)
+            tail.quadTo(QPointF((kx + tip.x()) / 2, ky + R * 0.12 + flap * 0.4), QPointF(kx, ky + R * 0.06))
+            p.setPen(QPen(_c("#c23a73"), 0.8))
+            p.setBrush(_radial(QPointF(kx, ky), R * 0.8, [(0, _c("#ff9cc6")), (1, _c("#d9447f"))]))
+            p.drawPath(tail)
+        # the band itself, wrapped round the sphere of the head
+        p.save()
+        p.setClipPath(body)
+        band = QPainterPath(QPointF(cx - bw * 1.05, cy - bh * 0.42))
+        band.quadTo(QPointF(cx + fs * 0.8, cy - bh * 0.86), QPointF(cx + bw * 1.05, cy - bh * 0.42))
+        g = QLinearGradient(QPointF(cx - bw, cy - bh), QPointF(cx + bw * 0.6, cy - bh * 0.3))
+        g.setColorAt(0, _c("#ffc6de"))
+        g.setColorAt(0.45, _c("#ff86b7"))
+        g.setColorAt(1, _c("#d6457f"))
+        p.setPen(QPen(QBrush(g), R * 0.26, Qt.SolidLine, Qt.FlatCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(band)
+        p.setPen(QPen(_c("#ffffff", 235), R * 0.07, Qt.SolidLine, Qt.FlatCap))   # white stripe
+        p.drawPath(band)
+        p.setPen(QPen(_c((255, 255, 255), 90), 1.0, Qt.DotLine))                 # terry texture
+        p.drawPath(band.translated(0, -R * 0.08))
+        p.drawPath(band.translated(0, R * 0.08))
+        p.restore()
+        # knot
+        p.setPen(QPen(_c("#c23a73"), 0.8))
+        p.setBrush(_radial(QPointF(kx, ky - 2), R * 0.16, [(0, _c("#ffd2e6")), (0.6, _c("#ff7fb0")), (1, _c("#cc3d77"))]))
+        p.drawEllipse(QPointF(kx, ky), R * 0.13, R * 0.11)
+
+    def _speed_lines(self, p, cx, cy, bw, bh, direction, t):
+        for k in range(4):
+            ph = (t * 3 + k * 0.27) % 1.0
+            y = cy - bh * 0.4 + k * bh * 0.32
+            x0 = cx - direction * (bw * 1.15 + ph * 20)
+            p.setPen(QPen(_c((120, 120, 140), int(150 * (1 - ph))), 2.0, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x0, y), QPointF(x0 - direction * (14 + k % 2 * 8), y))
+
+    # ---------------------------------------------------------------- bath
+    def _bubble(self, p, x, y, r, alpha=255):
+        p.setPen(QPen(_c((255, 255, 255), int(alpha * 0.85)), 0.9))
+        g = QRadialGradient(QPointF(x, y), r)
+        g.setColorAt(0, _c((255, 255, 255), int(alpha * 0.05)))
+        g.setColorAt(0.75, _c((190, 220, 255), int(alpha * 0.25)))
+        g.setColorAt(0.9, _c((255, 190, 235), int(alpha * 0.45)))
+        g.setColorAt(1, _c((255, 255, 255), int(alpha * 0.7)))
+        p.setBrush(QBrush(g))
+        p.drawEllipse(QPointF(x, y), r, r)
+        p.setPen(Qt.NoPen)
+        p.setBrush(_c((255, 255, 255), int(alpha * 0.95)))
+        p.drawEllipse(QPointF(x - r * 0.38, y - r * 0.38), r * 0.22, r * 0.17)
+
+    def _foam_ball(self, p, x, y, r):
+        p.setPen(Qt.NoPen)
+        p.setBrush(_radial(QPointF(x, y), r, [(0, _c("#ffffff")), (0.7, _c("#f3f7fb")), (1, _c("#c9d6e3"))],
+                           focal=QPointF(x - r * 0.35, y - r * 0.4)))
+        p.drawEllipse(QPointF(x, y), r, r)
+
+    def _head_foam(self, p, x, y, bw, t):
+        for k, (dx, dy, r) in enumerate(((-0.35, 0.15, 7), (0, 0, 9), (0.3, 0.1, 7.5),
+                                         (-0.12, -0.35, 6.5), (0.18, -0.3, 5.5), (0.5, 0.25, 5))):
+            wob = math.sin(t * 3 + k) * 0.6
+            self._foam_ball(p, x + dx * bw, y + dy * bw * 0.5, r + wob)
+
+    def _shower(self, p, cx, cy, bw, bh, t):
+        R = self.R
+        hx, hy = cx + bw * 0.25, cy - bh - R * 0.95
+        # pipe coming from above and the shower head
+        p.setPen(QPen(_c("#8e98a3"), 4, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(hx + bw * 0.55, hy - R * 1.3), QPointF(hx + bw * 0.55, hy - R * 0.45))
+        p.drawLine(QPointF(hx + bw * 0.55, hy - R * 0.45), QPointF(hx + 4, hy - R * 0.2))
+        p.setPen(QPen(_c("#6f7a85"), 0.8))
+        p.setBrush(_radial(QPointF(hx - 4, hy - 4), R * 0.45,
+                           [(0, _c("#f4f7fa")), (0.6, _c("#b9c3cd")), (1, _c("#77828d"))]))
+        head = QPainterPath(QPointF(hx - R * 0.32, hy + R * 0.05))
+        head.quadTo(QPointF(hx, hy - R * 0.45), QPointF(hx + R * 0.32, hy + R * 0.05))
+        head.closeSubpath()
+        p.drawPath(head)
+        # falling water
+        top, bottom = hy + R * 0.08, cy - bh * 0.85
+        for dx, speed, ph in self.drops:
+            f = (t * speed + ph) % 1.0
+            y = top + (bottom - top) * f
+            x = hx + dx * R * 0.28 + dx * f * R * 0.35
+            p.setPen(QPen(_c((120, 180, 235), int(200 * (1 - f * 0.5))), 1.6, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x, y), QPointF(x + dx * 1.5, y + 6))
+
+    def _tub(self, p, cx, gy, bw, t):
+        R = self.R
+        tw, rim, by = bw * 1.32, gy - 27, gy - 5
+        # claw feet
+        for side in (-1, 1):
+            p.setPen(Qt.NoPen)
+            p.setBrush(_radial(QPointF(cx + side * tw * 0.62 - 1, by), 5,
+                               [(0, _c("#ffe9a8")), (1, _c("#b8892a"))]))
+            p.drawEllipse(QPointF(cx + side * tw * 0.62, by + 1), 5, 4)
+        # basin
+        basin = QPainterPath(QPointF(cx - tw, rim))
+        basin.lineTo(cx + tw, rim)
+        basin.cubicTo(cx + tw, by, cx + tw * 0.8, by, cx + tw * 0.55, by)
+        basin.lineTo(cx - tw * 0.55, by)
+        basin.cubicTo(cx - tw * 0.8, by, cx - tw, by, cx - tw, rim)
+        g = QLinearGradient(QPointF(cx - tw, rim), QPointF(cx + tw, by))
+        g.setColorAt(0, _c("#ffffff"))
+        g.setColorAt(0.55, _c("#e9eef4"))
+        g.setColorAt(1, _c("#a9b6c4"))
+        p.setPen(QPen(_c("#8d9aa8"), 1.0))
+        p.setBrush(QBrush(g))
+        p.drawPath(basin)
+        p.setPen(Qt.NoPen)
+        p.setBrush(_radial(QPointF(cx - tw * 0.45, rim + 7), tw * 0.5,
+                           [(0, _c((255, 255, 255), 200)), (1, _c((255, 255, 255), 0))]))
+        p.drawEllipse(QPointF(cx - tw * 0.45, rim + 7), tw * 0.45, 6)
+        # rim
+        p.setPen(QPen(_c("#8d9aa8"), 1.0))
+        rg = QLinearGradient(QPointF(cx, rim - 3), QPointF(cx, rim + 4))
+        rg.setColorAt(0, _c("#ffffff"))
+        rg.setColorAt(1, _c("#c6d0db"))
+        p.setBrush(QBrush(rg))
+        p.drawRoundedRect(QRectF(cx - tw - 3, rim - 3, tw * 2 + 6, 7), 3.5, 3.5)
+        # foam heaped on the rim: big at the sides, low in the middle (keeps the mouth visible)
+        for fx, size, ph in self.foam:
+            r = (3.5 + 6.5 * abs(fx) ** 1.3) * size + math.sin(t * 3 + ph) * 0.5
+            self._foam_ball(p, cx + fx * tw, rim - 1 - r * 0.35, r)
+        # paws resting on the rim
+        for side in (-1, 1):
+            self._paw(p, cx + side * tw * 0.42, rim - 2, R * 0.11)
+
+    def _note(self, p, x, y, s, alpha, double):
+        col = _c("#6a3d9a", alpha)
+        p.setPen(Qt.NoPen)
+        p.setBrush(col)
+        heads = [(x, y)] + ([(x + s * 1.1, y - s * 0.3)] if double else [])
+        for hx, hy in heads:
+            p.save()
+            p.translate(hx, hy)
+            p.rotate(-22)
+            p.drawEllipse(QPointF(0, 0), s * 0.42, s * 0.3)
+            p.restore()
+        p.setPen(QPen(col, max(1.0, s * 0.14), Qt.SolidLine, Qt.FlatCap))
+        for hx, hy in heads:
+            p.drawLine(QPointF(hx + s * 0.38, hy - s * 0.05), QPointF(hx + s * 0.38, hy - s * 1.45))
+        if double:
+            p.setPen(QPen(col, s * 0.28, Qt.SolidLine, Qt.FlatCap))
+            p.drawLine(QPointF(x + s * 0.38, y - s * 1.38), QPointF(x + s * 1.48, y - s * 1.68))
+        else:
+            p.setPen(QPen(col, max(1.0, s * 0.14), Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            flag = QPainterPath(QPointF(x + s * 0.38, y - s * 1.45))
+            flag.cubicTo(x + s * 0.6, y - s * 1.0, x + s * 1.05, y - s * 1.0, x + s * 0.85, y - s * 0.45)
+            p.drawPath(flag)
+
     def _heart(self, p, x, y, s, alpha):
         path = QPainterPath(QPointF(x, y + s * 0.35))
         path.cubicTo(x - s * 1.1, y - s * 0.3, x - s * 0.45, y - s * 1.0, x, y - s * 0.4)
@@ -407,6 +618,19 @@ class HamsterRenderer:
                 ph = (t * 0.8 + i / 2) % 1.0
                 self._heart(p, cx + (i * 2 - 1) * bw * 0.6 + math.sin(ph * 6) * 4,
                             cy - bh * 0.9 - ph * 30, 7, int(255 * (1 - ph)))
+        elif name == "bath":
+            rim = cy + bh + 4 + 14 - 27      # same as the tub's rim (gy - 27)
+            for bx, speed, size, ph in self.bubbles:
+                f = (t * speed + ph) % 1.0
+                x = cx + bx * bw * 1.25 + math.sin(t * 2 + ph * 9) * 4
+                y = rim - f * 105
+                self._bubble(p, x, y, size * (0.7 + 0.5 * f), int(255 * min(1.0, (1 - f) * 2.5)))
+            for i in range(3):
+                ph = (t * 0.35 + i / 3) % 1.0
+                side = 1 if i % 2 == 0 else -1
+                x = cx + side * (bw * 0.55 + ph * 28) + math.sin(ph * 9 + i) * 5
+                y = cy - bh * 0.25 - ph * 70
+                self._note(p, x, y, 7 + i % 2 * 1.5, int(255 * min(1.0, (1 - ph) * 2, ph * 6)), i == 1)
         elif name == "scared":
             p.setPen(Qt.NoPen)
             p.setBrush(_radial(QPointF(cx - bw * 0.85, cy - bh * 0.4), 6,
