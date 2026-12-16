@@ -32,6 +32,7 @@ PHRASES_DROP = ["Łiii!", "Postaw mnie!", "Wysoko!", "Hej!"]
 class HamsterPet(QWidget):
     W, H = 220, 200          # window size; hamster stands near the bottom
     FOOT = 10                # distance from the window's bottom to the ground line
+    HEAD = 106               # from the feet to the top of the head (airborne pose)
 
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -360,8 +361,11 @@ class HamsterPet(QWidget):
         if self.hx < g.left() + 40 or self.hx > g.right() - 40:
             self.hx = max(g.left() + 40, min(g.right() - 40, self.hx))
             self.vx = -self.vx * 0.5
-        if self.hy < g.top() + 60 and self.vy < 0:
-            self.hy, self.vy = g.top() + 60, -self.vy * 0.6   # bounce off the top
+        top_limit = g.top() + self.HEAD          # head touches the top of the screen
+        if self.hy < top_limit and self.vy < 0:
+            self.hy = top_limit + (top_limit - self.hy)        # reflect the overshoot
+            self.vy = -self.vy * 0.6                           # bounce off the top
+            self.vx *= 0.9
         if self.vy <= 0:
             return
         best, best_y = None, None
@@ -380,7 +384,11 @@ class HamsterPet(QWidget):
             self.set_state("land")
 
     def _place(self):
-        self.move(int(self.hx - self.W / 2), int(self.hy - (self.H - self.FOOT)))
+        # macOS won't put a window above the menu bar, so near the top the window
+        # stays put and the hamster is drawn higher inside it instead.
+        wy = max(self.hy - (self.H - self.FOOT), self._screen_geo().top())
+        self.ground = self.hy - wy
+        self.move(int(self.hx - self.W / 2), int(wy))
 
     # -------------------------------------------------------------- painting
     def paintEvent(self, _):
@@ -392,7 +400,7 @@ class HamsterPet(QWidget):
         pose = Pose(name=name, t=self.anim_t, turn=self.turn, look=tuple(self.look),
                     blink=self.blink_left > 0,
                     shadow=0.0 if self.platform is None else 1.0)
-        self.renderer.draw(p, self.W / 2, self.H - self.FOOT, pose)
+        self.renderer.draw(p, self.W / 2, self.ground, pose)
         if self.bubble:
             self._draw_bubble(p, self.bubble)
         p.end()
@@ -419,7 +427,7 @@ class HamsterPet(QWidget):
 
     # ------------------------------------------------------------------ mouse
     def _on_hamster(self, pos):
-        return math.hypot(pos.x() - self.W / 2, pos.y() - (self.H - self.FOOT - 40)) < 55
+        return math.hypot(pos.x() - self.W / 2, pos.y() - (self.ground - 40)) < 55
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self._on_hamster(e.position()):
@@ -441,6 +449,7 @@ class HamsterPet(QWidget):
             self.say(random.choice(PHRASES_DROP), 1.6)
         if self.drag_moved:
             self.hx, self.hy = g.x() - self.drag_offset[0], g.y() - self.drag_offset[1]
+            self.hy = max(self.hy, self._screen_geo().top() + self.HEAD)
             self.drag_hist = (self.drag_hist + [(time.monotonic(), g.x(), g.y())])[-6:]
             self._place()
 
