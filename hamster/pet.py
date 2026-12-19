@@ -166,8 +166,9 @@ class HamsterPet(QWidget):
             self.idle_count = 0
             self.set_state("sleep")
             return
-        choice = random.choices(["walk", "idle", "eat", "sleep", "run", "bath"],
-                                [44, 24, 12, 6, 9, 6])[0]
+        # "bath" is never picked here: it only starts from the right-click menu
+        choice = random.choices(["walk", "idle", "eat", "sleep", "run"],
+                                [44, 24, 12, 6, 9])[0]
         if choice == "walk":
             if random.random() < 0.4:
                 self.facing *= -1
