@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>imjustagirl - a little hamster for your desktop</title>
+  <meta name="description" content="A little hamster that lives on your desktop. Free for macOS and Windows.">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="hero">
+    <img class="logo" src="favicon.png" width="64" height="64" alt="">
+    <h1>imjustagirl</h1>
+    <p class="subtitle">A little hamster that lives on your desktop</p>
+    <p class="note">She walks on your windows, eats seeds, naps, and says hi.</p>
+
+    <div class="downloads">
+      <a class="btn" id="dl-mac" href="downloads/imjustagirl-macos.dmg" download>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.7c-.02-2.33 1.9-3.45 1.99-3.5-1.08-1.59-2.77-1.8-3.37-1.83-1.43-.15-2.8.85-3.53.85-.73 0-1.85-.83-3.04-.8-1.56.02-3 .91-3.81 2.31-1.63 2.82-.42 7 1.17 9.29.78 1.12 1.7 2.38 2.91 2.33 1.17-.05 1.61-.75 3.02-.75 1.41 0 1.81.75 3.04.73 1.26-.02 2.05-1.14 2.82-2.27.89-1.3 1.25-2.56 1.27-2.62-.03-.01-2.44-.94-2.47-3.74zM14.05 5.85c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.72 1.4-.6.69-1.12 1.79-.98 2.85 1.04.08 2.1-.53 2.74-1.31z"/></svg>
+        <span>Download for macOS</span>
+      </a>
+      <a class="btn" id="dl-win" href="downloads/imjustagirl-windows.exe" download>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1zm0 13.8 7.4 1.1v-7.1H3v6zm8.3 1.2L21 21.5v-8.6h-9.7v7.2zm0-16.2v7.2H21V2.5l-9.7 1.4z"/></svg>
+        <span>Download for Windows</span>
+      </a>
+    </div>
+    <p class="small">Free · made with love</p>
+  </main>
+
+  <div class="floor" aria-hidden="true">
+    <div class="pet"></div>
+  </div>
+
+  <script src="hamster.js"></script>
+</body>
+</html>

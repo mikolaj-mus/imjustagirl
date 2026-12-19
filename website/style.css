@@ -1,0 +1,118 @@
+/* Same palette and fonts as the app's launcher (hamster/launcher.py, hamster/fonts.py). */
+:root {
+  --bg: #faf6f1;
+  --card: #ffffff;
+  --ink: #3a2c33;
+  --muted: #9a8c92;
+  --line: #ece4dc;
+  --accent: #d9447f;
+  --accent-dark: #c23a73;
+  --title-font: "Arial Rounded MT Bold", "Nunito", "Segoe UI", system-ui, sans-serif;
+  --body-font: "Hiragino Maru Gothic ProN", "Nunito", "Segoe UI", system-ui, sans-serif;
+  --floor: 150px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body-font);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 24px 24px;
+}
+
+.logo { width: 64px; height: 64px; margin-bottom: 10px; }
+
+h1 {
+  font-family: var(--title-font);
+  font-weight: 800;
+  font-size: clamp(40px, 7vw, 60px);
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+
+.subtitle { color: var(--muted); font-size: 18px; margin: 10px 0 4px; }
+.note { color: var(--muted); font-size: 14px; margin: 0 0 36px; }
+.small { color: var(--muted); font-size: 13px; margin: 18px 0 0; }
+
+.downloads {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 250px;
+  justify-content: center;
+  padding: 15px 26px;
+  border-radius: 14px;
+  font-family: var(--title-font);
+  font-weight: 800;
+  font-size: 16px;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  transition: background .15s, border-color .15s, transform .15s, box-shadow .15s;
+}
+.btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+.btn:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+.btn:focus-visible { outline: 3px solid #f3b6cf; outline-offset: 2px; }
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(217, 68, 127, .25);
+}
+.btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+
+/* the strip the hamster walks on */
+.floor {
+  position: relative;
+  height: var(--floor);
+  flex: none;
+}
+.floor::before {            /* the ground: a soft band the feet stand on */
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 22px;
+  background: #f3ece4;
+  border-top: 1px solid var(--line);
+}
+
+.pet {
+  position: absolute;
+  left: 0;
+  bottom: 12px;              /* feet (10px above the frame's bottom) on the ground line */
+  width: 160px;
+  height: 150px;
+  background-repeat: no-repeat;
+  will-change: transform, background-position;
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .btn { min-width: 0; width: 100%; }
+  .downloads { flex-direction: column; width: 100%; max-width: 320px; }
+}

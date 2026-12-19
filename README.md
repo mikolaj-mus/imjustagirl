@@ -31,3 +31,10 @@ Fresh setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - Right-click: menu (Feed, Sleep, Jump, Walk, Run, Take a bath, Hide, Quit). The hamster only bathes when you choose it here.
 - It talks now and then in little thought clouds ("Squeak!", "I'm just a girl", ...).
   Turn this off or on with **Speech bubbles** in the launcher, the menu bar or the right-click menu.
+
+## Website
+`website/` is the static front page (HTML, CSS and a little JS, no build step).
+Open `website/index.html` in a browser, or serve it with `python3 -m http.server -d website 8000`.
+The walking hamster uses sprite sheets drawn with the app's own renderer; after changing the
+hamster's look, run `.venv/bin/python tools/render_sprites.py` and paste the printed layout into `website/hamster.js`.
+The download links point to placeholder files in `website/downloads/`.
