@@ -1,7 +1,8 @@
-"""Desktop Hamster: a chomikuj.pl-style hamster that lives on your desktop.
+"""imjustagirl: a hamster that lives on your desktop.
 
-Run this file from PyCharm (or `python main.py`). Stop it with PyCharm's
-Stop button, Ctrl+C, or right-click the hamster → "Zakończ (quit)".
+Run this file from PyCharm (or `python main.py`): a launcher window opens.
+`--autostart` (used by the launch-at-login agent) puts the pet straight on
+screen. Quit from the menu bar icon, Ctrl+C, or right-click the hamster.
 """
 import signal
 import sys
@@ -9,7 +10,8 @@ import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from hamster.pet import HamsterPet
+from hamster import settings
+from hamster.app import HamsterApp
 
 
 def hide_dock_icon():
@@ -23,17 +25,18 @@ def hide_dock_icon():
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Chomik")
-    app.setQuitOnLastWindowClosed(True)
+    app.setApplicationName("imjustagirl")
+    app.setQuitOnLastWindowClosed(False)   # the menu bar icon keeps it alive
     hide_dock_icon()
 
-    pet = HamsterPet()
-    pet.show()
-    pet.setup_native()
+    hamster = HamsterApp()
+    if "--autostart" in sys.argv and settings.pet_name():
+        hamster.show_pet()
+    else:
+        hamster.open_launcher()
 
     # Let Ctrl+C / PyCharm's Stop button (SIGINT/SIGTERM) close the app cleanly.
     def stop(*_):
-        print("Chomik idzie spać. Pa pa!")
         app.quit()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
@@ -41,7 +44,6 @@ def main():
     wake.timeout.connect(lambda: None)   # gives Python a chance to handle signals
     wake.start(200)
 
-    print("Chomik działa! Stop it with PyCharm's Stop button or Ctrl+C.")
     sys.exit(app.exec())
 
 

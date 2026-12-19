@@ -1,14 +1,16 @@
-"""The desktop hamster window: walking, sitting, sleeping, eating and
-reacting to the mouse cursor, in the spirit of the old chomikuj.pl hamster."""
+"""The imjustagirl desktop hamster window: walking, sitting, sleeping, eating,
+running, bathing and reacting to the mouse cursor."""
 import math
 import os
 import random
 import time
+import zlib
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QMenu, QWidget
 
+from . import fonts
 from .renderer import HamsterRenderer, Pose
 
 try:
@@ -19,21 +21,27 @@ except ImportError:  # not on macOS / pyobjc missing: walk only on the screen bo
 GRAVITY = 1900.0
 WALK_SPEED = 65.0
 RUN_SPEED = WALK_SPEED * 1.9   # running: a bit faster than walking
-SPEECH_ENABLED = False   # speech bubbles are switched off for now
 
-PHRASES_RANDOM = ["Pobierz mnie!", "Chomikuj wszystko!", "Mam pełne policzki!", "Gdzie moje ziarenka?",
-                  "Nudzę się...", "Zbieram pliki!", "Pi pi!", "Ale tu wysoko!", "Pogłaszcz mnie!"]
-PHRASES_HOVER = ["Cześć!", "Hej hej!", "To ja, chomik!", "Pogłaszcz mnie!", "Pi pi!", "Co tam?"]
-PHRASES_EAT = ["Mniam!", "Mniam mniam!", "Pyszne ziarenko!"]
-PHRASES_WAKE = ["Co?! Kto tam?", "Spałem!", "Aaa! Obudziłeś mnie!"]
-PHRASES_SCARED = ["Aaa!", "Uciekam!", "Spokojnie!"]
-PHRASES_DROP = ["Łiii!", "Postaw mnie!", "Wysoko!", "Hej!"]
+PHRASES_RANDOM = ["My cheeks are full!", "Where are my seeds?", "I'm bored...", "Squeak!",
+                  "So high up here!", "Pet me!", "I'm just a girl"]
+PHRASES_HOVER = ["Hi!", "Hey hey!", "It's me!", "Pet me!", "Squeak!", "What's up?"]
+PHRASES_EAT = ["Yum!", "Nom nom!", "Tasty seed!"]
+PHRASES_WAKE = ["Huh?! Who's there?", "I was sleeping!", "Aah! You woke me up!"]
+PHRASES_SCARED = ["Aaah!", "Run away!", "Easy there!"]
+PHRASES_DROP = ["Wheee!", "Put me down!", "So high!", "Hey!"]
+PHRASES_JUMP = ["Hop!", "Up I go!", "Hop hop!"]
+PHRASES_CLICK = ["Hehe!", "That tickles!", "Squeak!"]
+
+CLOUD_FILL, CLOUD_LINE, CLOUD_SHADOW, CLOUD_TEXT = "#ffffff", "#6b6b6b", "#8a8a8a", "#3a2c33"
 
 
 class HamsterPet(QWidget):
-    W, H = 220, 200          # window size; hamster stands near the bottom
+    W, H = 260, 250          # window size; hamster near the bottom, speech cloud above
     FOOT = 10                # distance from the window's bottom to the ground line
     HEAD = 106               # from the feet to the top of the head (airborne pose)
+
+    visibility_changed = Signal(bool)    # shown / hidden (also from its own menu)
+    speech_toggled = Signal(bool)        # "Speech bubbles" in its own menu
 
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -41,7 +49,9 @@ class HamsterPet(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFixedSize(self.W, self.H)
-        self.setWindowTitle("Chomik")
+        self.setWindowTitle("imjustagirl")
+        self.pet_name = None                 # set by HamsterApp; used in the menu
+        self.speech_enabled = True           # set by HamsterApp from the saved setting
 
         self.renderer = HamsterRenderer()
         geo = QGuiApplication.primaryScreen().availableGeometry()
@@ -58,7 +68,7 @@ class HamsterPet(QWidget):
         self.idle_count = 0
         self.anim_t = 0.0
         self.blink_left, self.next_blink = 0.0, random.uniform(2, 5)
-        self.bubble, self.bubble_left = None, 0.0
+        self.bubble, self.bubble_left, self.bubble_t = None, 0.0, 0.0
         self.next_chatter = random.uniform(15, 35)
         self.hovering = False
         self.edge_handled = False
@@ -71,8 +81,19 @@ class HamsterPet(QWidget):
         self._refresh_windows()
         self._place()
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self._tick)
+        self.timer.timeout.connect(self._tick)   # runs only while shown
+
+    def showEvent(self, e):
+        self.last = time.monotonic()
         self.timer.start(16)
+        super().showEvent(e)
+        self.visibility_changed.emit(True)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        self.drag_offset = None
+        super().hideEvent(e)
+        self.visibility_changed.emit(False)
 
     # ------------------------------------------------------------ macOS bits
     def setup_native(self):
@@ -177,8 +198,10 @@ class HamsterPet(QWidget):
         self.set_state(choice)
 
     def say(self, text, seconds=2.6):
-        if not SPEECH_ENABLED:
+        if not self.speech_enabled:
             return
+        if text != self.bubble:
+            self.bubble_t = 0.0             # pop in again for a new phrase
         self.bubble, self.bubble_left = text, seconds
 
     def jump_to(self, tx, ty):
@@ -220,6 +243,7 @@ class HamsterPet(QWidget):
         self.blink_left = max(0.0, self.blink_left - dt)
         # speech bubble / random chatter
         self.bubble_left -= dt
+        self.bubble_t += dt
         if self.bubble_left <= 0:
             self.bubble = None
         self.next_chatter -= dt
@@ -361,7 +385,7 @@ class HamsterPet(QWidget):
                 cands.append((tx, top))
         if cands:
             tx, top = random.choice(cands)
-            self.say(random.choice(["Hop!", "Wskakuję!", "Hop siup!"]), 1.4)
+            self.say(random.choice(PHRASES_JUMP), 1.4)
             self.jump_to(tx, top)
 
     def _physics(self, dt):
@@ -437,24 +461,74 @@ class HamsterPet(QWidget):
         p.end()
 
     def _draw_bubble(self, p, text):
-        f = QFont("Helvetica", 12, QFont.Bold)
-        p.setFont(f)
+        """A cartoon thought cloud: bumpy outline, offset shadow, a trail of
+        shrinking bubbles towards the head and a few little motion strokes."""
+        f = fonts.font(fonts.SPEECH, 13, QFont.Bold)
         fm = QFontMetrics(f)
-        rect = fm.boundingRect(QRectF(0, 0, self.W - 30, 60).toRect(), Qt.TextWordWrap | Qt.AlignCenter, text)
-        bw, bh = rect.width() + 20, rect.height() + 12
-        x = max(4, min(self.W - bw - 4, self.W / 2 + 10 - bw / 2))
-        y = 6
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(x, y, bw, bh), 10, 10)
-        tail = QPainterPath(QPointF(self.W / 2 - 4, y + bh - 1))
-        tail.lineTo(self.W / 2 - 12, y + bh + 14)
-        tail.lineTo(self.W / 2 + 8, y + bh - 1)
-        path = path.united(tail)
-        p.setPen(QPen(QColor("#5b4a52"), 1.5))
-        p.setBrush(QColor(255, 255, 255, 240))
-        p.drawPath(path)
-        p.setPen(QColor("#3a2c33"))
-        p.drawText(QRectF(x, y, bw, bh), Qt.TextWordWrap | Qt.AlignCenter, text)
+        flags = Qt.TextWordWrap | Qt.AlignCenter
+        tr = fm.boundingRect(QRectF(0, 0, 118, 80).toRect(), flags, text)
+        tw, th = tr.width(), tr.height()
+
+        a, b = tw / 2 * 1.08 + 12, th / 2 * 1.3 + 11    # inner ellipse half-axes
+        bump = 12.0
+        head = QPointF(self.W / 2 + self.facing * 6, self.ground - 100)
+        cy = head.y() - 26 - b - bump
+        cx = self.W / 2 + self.facing * 22
+        cx = max(a + bump + 8, min(self.W - a - bump - 10, cx))
+        if cy - b - bump < 2:          # no room above the head (top of the screen)
+            return
+
+        # cloud body: an ellipse with a ring of overlapping circles on its edge
+        rnd = random.Random(zlib.crc32(text.encode()))
+        body = QPainterPath()
+        body.addEllipse(QPointF(cx, cy), a, b)
+        perimeter = math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
+        n = max(8, int(perimeter / 22))
+        start = rnd.uniform(0, 2 * math.pi)
+        for i in range(n):
+            ang = start + 2 * math.pi * i / n
+            r = bump * rnd.uniform(0.8, 1.2)
+            c = QPainterPath()
+            c.addEllipse(QPointF(cx + math.cos(ang) * a, cy + math.sin(ang) * b), r, r)
+            body = body.united(c)
+
+        # trail: three shrinking bubbles from under the cloud towards the head
+        tail_start = QPointF(cx * 0.55 + head.x() * 0.45, cy + b + bump * 0.6)
+        trail = []
+        for t, (w, h) in ((0.2, (14, 10)), (0.58, (9, 7)), (0.9, (5, 4))):
+            pt = tail_start + (head - tail_start) * t
+            trail.append(QRectF(pt.x() - w / 2, pt.y() - h / 2, w, h))
+
+        p.save()
+        k = min(1.0, 0.85 + self.bubble_t / 0.15 * 0.15)      # quick pop-in
+        if k < 1.0:
+            p.translate(head)
+            p.scale(k, k)
+            p.translate(-head)
+
+        # shadow
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(CLOUD_SHADOW))
+        p.drawPath(body.translated(4, 4))
+        for e in trail:
+            p.drawEllipse(e.translated(2.5, 2.5))
+        # cloud and trail
+        p.setPen(QPen(QColor(CLOUD_LINE), 1.6))
+        p.setBrush(QColor(CLOUD_FILL))
+        p.drawPath(body)
+        for e in trail:
+            p.drawEllipse(e)
+        # motion strokes just outside the cloud (upper left and lower right)
+        p.setPen(QPen(QColor(CLOUD_LINE), 1.2, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        for gap, a0, span in ((6, 150, 14), (11, 156, 9), (6, 330, 14), (11, 336, 9)):
+            A, B = a + bump + gap, b + bump + gap
+            p.drawArc(QRectF(cx - A, cy - B, 2 * A, 2 * B), int(a0 * 16), int(span * 16))
+        # text
+        p.setFont(f)
+        p.setPen(QColor(CLOUD_TEXT))
+        p.drawText(QRectF(cx - tw / 2 - 4, cy - th / 2 - 1, tw + 8, th + 2), flags, text)
+        p.restore()
 
     # ------------------------------------------------------------------ mouse
     def _on_hamster(self, pos):
@@ -495,7 +569,7 @@ class HamsterPet(QWidget):
             self.set_state("fall", 99)
         else:   # simple click: the hamster is happy
             self.set_state("happy")
-            self.say(random.choice(["Hihi!", "Łaskocze!", "Pi pi!"]), 1.5)
+            self.say(random.choice(PHRASES_CLICK), 1.5)
         self.drag_offset = None
 
     def mouseDoubleClickEvent(self, e):
@@ -505,12 +579,18 @@ class HamsterPet(QWidget):
 
     def _menu(self, pos):
         m = QMenu()
-        m.addAction("Nakarm (feed)", lambda: self.platform and self.set_state("eat"))
-        m.addAction("Śpij (sleep)", lambda: self.platform and self.set_state("sleep"))
-        m.addAction("Skacz (jump)", lambda: self.platform and self.hop(0, -650))
-        m.addAction("Spaceruj (walk)", lambda: self.platform and self.set_state("walk"))
-        m.addAction("Biegaj (run)", lambda: self.platform and self.set_state("run"))
-        m.addAction("Kąpiel (bath)", lambda: self.platform and self.set_state("bath"))
+        m.addAction("Feed", lambda: self.platform and self.set_state("eat"))
+        m.addAction("Sleep", lambda: self.platform and self.set_state("sleep"))
+        m.addAction("Jump", lambda: self.platform and self.hop(0, -650))
+        m.addAction("Walk", lambda: self.platform and self.set_state("walk"))
+        m.addAction("Run", lambda: self.platform and self.set_state("run"))
+        m.addAction("Take a bath", lambda: self.platform and self.set_state("bath"))
         m.addSeparator()
-        m.addAction("Zakończ (quit)", QGuiApplication.quit)
+        speech = m.addAction("Speech bubbles")
+        speech.setCheckable(True)
+        speech.setChecked(self.speech_enabled)
+        speech.toggled.connect(self.speech_toggled)
+        name = self.pet_name or "hamster"
+        m.addAction(f"Hide {name}", self.hide)
+        m.addAction(f"Quit {self.pet_name}" if self.pet_name else "Quit", QGuiApplication.quit)
         m.exec(pos)
