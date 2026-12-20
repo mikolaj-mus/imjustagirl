@@ -86,6 +86,11 @@ h1 {
 }
 .btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
 
+.os-note { max-width: 460px; line-height: 1.5; }
+.small + .small { margin-top: 8px; }
+/* once we know the visitor's system, show only its install tip */
+[data-os="mac"] .win-note, [data-os="win"] .mac-note { display: none; }
+
 /* the strip the hamster walks on */
 .floor {
   position: relative;

@@ -1,2 +1,2 @@
 PySide6
-pyobjc-framework-Quartz
+pyobjc-framework-Quartz; sys_platform == "darwin"

@@ -40,32 +40,71 @@ def set_speech_enabled(on):
 
 
 # ------------------------------------------------------------ launch at login
+# macOS: a LaunchAgent plist. Windows: a value under the current user's Run key.
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "imjustagirl"
+
+
 def autostart_supported():
-    return sys.platform == "darwin"
+    return sys.platform == "darwin" or (sys.platform == "win32" and getattr(sys, "frozen", False))
+
+
+def _launch_command():
+    """What starts the app: the packaged executable, or this Python with main.py."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--autostart"]
+    return [sys.executable, MAIN_PY, "--autostart"]
 
 
 def autostart_enabled():
+    if sys.platform == "win32":
+        if not autostart_supported():
+            return False
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                winreg.QueryValueEx(key, RUN_VALUE)
+            return True
+        except OSError:
+            return False
     return autostart_supported() and os.path.exists(AGENT_PATH)
 
 
 def set_autostart(on):
-    """Write or remove the LaunchAgent. launchd reads it at the next login, so
+    """Turn launching at login on or off. Takes effect at the next login, so
     nothing is started right now."""
     if not autostart_supported():
+        return
+    if sys.platform == "win32":
+        _set_autostart_windows(on)
         return
     if on:
         os.makedirs(os.path.dirname(AGENT_PATH), exist_ok=True)
         agent = {
             "Label": AGENT_LABEL,
-            "ProgramArguments": [sys.executable, MAIN_PY, "--autostart"],
-            "WorkingDirectory": PROJECT_DIR,
+            "ProgramArguments": _launch_command(),
             "RunAtLoad": True,
             "ProcessType": "Interactive",
         }
+        if not getattr(sys, "frozen", False):
+            agent["WorkingDirectory"] = PROJECT_DIR
         with open(AGENT_PATH, "wb") as f:
             plistlib.dump(agent, f)
     elif os.path.exists(AGENT_PATH):
         os.remove(AGENT_PATH)
+
+
+def _set_autostart_windows(on):
+    import subprocess
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+        if on:
+            winreg.SetValueEx(key, RUN_VALUE, 0, winreg.REG_SZ, subprocess.list2cmdline(_launch_command()))
+        else:
+            try:
+                winreg.DeleteValue(key, RUN_VALUE)
+            except FileNotFoundError:
+                pass
 
 
 # ------------------------------------------------------------------ migration

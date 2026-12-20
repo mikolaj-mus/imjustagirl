@@ -3,6 +3,7 @@ running, bathing and reacting to the mouse cursor."""
 import math
 import os
 import random
+import sys
 import time
 import zlib
 
@@ -10,7 +11,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QMenu, QWidget
 
-from . import fonts
+from . import fonts, winwindows
 from .renderer import HamsterRenderer, Pose
 
 try:
@@ -111,27 +112,39 @@ class HamsterPet(QWidget):
     # ---------------------------------------------------------- environment
     def _refresh_windows(self):
         self.windows, self.win_rects = {}, []
+        for x, y, ww, hh, wid in self._list_windows():
+            if ww < 160 or hh < 80:
+                continue
+            self.win_rects.append((x, y, x + ww, y + hh, wid))
+            self.windows[wid] = (x, x + ww, y, len(self.win_rects) - 1)
+
+    @staticmethod
+    def _list_windows():
+        """Other apps' windows, front to back, as (x, y, width, height, id)."""
+        if sys.platform == "win32":
+            try:
+                return winwindows.list_windows()
+            except Exception:
+                return []
         if Quartz is None:
-            return
+            return []
         try:
             info = Quartz.CGWindowListCopyWindowInfo(
                 Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
                 Quartz.kCGNullWindowID)
         except Exception:
-            return
+            return []
         me = os.getpid()
-        for order, w in enumerate(info or []):
+        out = []
+        for w in info or []:
             if w.get("kCGWindowOwnerPID") == me or w.get("kCGWindowLayer", 0) != 0:
                 continue
             if w.get("kCGWindowAlpha", 1) < 0.1:
                 continue
             b = w.get("kCGWindowBounds") or {}
-            x, y, ww, hh = b.get("X", 0), b.get("Y", 0), b.get("Width", 0), b.get("Height", 0)
-            if ww < 160 or hh < 80:
-                continue
-            wid = w.get("kCGWindowNumber")
-            self.win_rects.append((x, y, x + ww, y + hh, wid))
-            self.windows[wid] = (x, x + ww, y, len(self.win_rects) - 1)
+            out.append((b.get("X", 0), b.get("Y", 0), b.get("Width", 0), b.get("Height", 0),
+                        w.get("kCGWindowNumber")))
+        return out
 
     def _screen_geo(self):
         scr = QGuiApplication.screenAt(QPointF(self.hx, self.hy - 30).toPoint()) or QGuiApplication.primaryScreen()
