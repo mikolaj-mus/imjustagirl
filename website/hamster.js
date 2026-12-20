@@ -7,11 +7,9 @@
   const DURATION = { walk: [3, 9], eat: [4, 6], sleep: [12, 25] };
   const WEIGHTS = [["walk", 60], ["eat", 25], ["sleep", 15]];
 
-  // Download buttons: highlight the one for the visitor's system, show its install tip.
+  // Download buttons: highlight the one for the visitor's system.
   const ua = navigator.userAgent;
-  const os = /Windows/i.test(ua) ? "win" : /Mac/i.test(ua) ? "mac" : null;
-  document.getElementById(os === "win" ? "dl-win" : "dl-mac").classList.add("primary");
-  if (os) document.body.dataset.os = os;
+  document.getElementById(/Windows/i.test(ua) ? "dl-win" : "dl-mac").classList.add("primary");
 
   const floor = document.querySelector(".floor");
   const pet = document.querySelector(".pet");

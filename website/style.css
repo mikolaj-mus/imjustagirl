@@ -86,10 +86,55 @@ h1 {
 }
 .btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
 
-.os-note { max-width: 460px; line-height: 1.5; }
-.small + .small { margin-top: 8px; }
-/* once we know the visitor's system, show only its install tip */
-[data-os="mac"] .win-note, [data-os="win"] .mac-note { display: none; }
+/* "Opening it the first time": one card per system */
+.first-open { margin-top: 30px; width: 100%; max-width: 514px; }
+.first-open-title {
+  font-family: var(--title-font);
+  font-size: 15px;
+  margin: 0;
+}
+.first-open-lead { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+.os-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
+.os-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+}
+.os-card h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--title-font);
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.os-card h2 svg { width: 16px; height: 16px; fill: var(--accent); flex: none; }
+.os-card h2 span { color: var(--muted); font-family: var(--body-font); font-size: 11px; font-weight: normal; }
+.os-card ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.os-card li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 24px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 5px 0;
+}
+.os-card li::before {           /* pink numbered dot */
+  content: counter(step);
+  position: absolute;
+  left: 0; top: 1px;
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  background: #fbe3ed;
+  color: var(--accent);
+  font-family: var(--title-font);
+  font-size: 10.5px;
+  line-height: 17px;
+  text-align: center;
+}
+.os-card b { color: var(--accent); font-weight: 800; }
 
 /* the strip the hamster walks on */
 .floor {
@@ -120,4 +165,6 @@ h1 {
 @media (max-width: 600px) {
   .btn { min-width: 0; width: 100%; }
   .downloads { flex-direction: column; width: 100%; max-width: 320px; }
+  .first-open { max-width: 320px; }
+  .os-cards { grid-template-columns: 1fr; }
 }
