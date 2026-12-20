@@ -1,7 +1,7 @@
 """Render the website's hamster sprite sheets with the app's own renderer.
 
 Run from the project root:  .venv/bin/python tools/render_sprites.py
-Writes website/sprites/{walk,eat,sleep}.webp and website/favicon.png, then
+Writes website/sprites/{walk,walkLeft,eat,sleep}.webp and website/favicon.png, then
 prints the sheet layout that website/hamster.js expects.
 """
 import json
@@ -28,6 +28,8 @@ OUT = os.path.join(ROOT, "website", "sprites")
 # name -> (pose name, turn, loop seconds, frame count); loops chosen to be seamless
 ANIMS = {
     "walk": ("walk", 1.0, 4 * math.pi / 11, 28),   # two bow-wobble periods
+    # walking left is drawn, not mirrored, so the bow stays on the same ear
+    "walkLeft": ("walk", -1.0, 4 * math.pi / 11, 28),
     "eat": ("eat", 0.0, 2 * math.pi, 75),          # every eat term is sin(k*t), k whole
     "sleep": ("sleep", 0.0, 20 / 3, 80),           # three "z" cycles
 }

@@ -2,7 +2,7 @@
 // Frames come from tools/render_sprites.py (paste its printed layout here after re-rendering).
 (() => {
   const SHEET = {"frameW": 160, "frameH": 150, "cols": 10, "anims": {
-    "walk": {"frames": 28, "fps": 24.51}, "eat": {"frames": 75, "fps": 11.937}, "sleep": {"frames": 80, "fps": 12.0}}};
+    "walk": {"frames": 28, "fps": 24.51}, "walkLeft": {"frames": 28, "fps": 24.51}, "eat": {"frames": 75, "fps": 11.937}, "sleep": {"frames": 80, "fps": 12.0}}};
   const WALK_SPEED = 65;                 // px/s, same as the app
   const DURATION = { walk: [3, 9], eat: [4, 6], sleep: [12, 25] };
   const WEIGHTS = [["walk", 60], ["eat", 25], ["sleep", 15]];
@@ -27,14 +27,15 @@
 
   let state = "walk", left = 0, animT = 0, facing = Math.random() < 0.5 ? -1 : 1;
   let x = rand(0, maxX());
+  let shown = null;                      // the sheet on screen now
+
+  // walking left has its own sheet (drawn facing left, so the bow keeps its ear)
+  const sheetName = () => (state === "walk" && facing < 0 ? "walkLeft" : state);
 
   function setState(name) {
     state = name;
     animT = 0;
     left = rand(...DURATION[name]);
-    const a = SHEET.anims[name];
-    pet.style.backgroundImage = `url(${a.url})`;
-    pet.style.backgroundSize = `${Math.min(a.frames, cols) * frameW}px ${a.rows * frameH}px`;
     if (name === "walk") {
       if (Math.random() < 0.4) facing *= -1;
       // don't start walking straight into an edge
@@ -51,12 +52,16 @@
   }
 
   function draw() {
-    const a = SHEET.anims[state];
+    const name = sheetName();
+    const a = SHEET.anims[name];
+    if (name !== shown) {
+      shown = name;
+      pet.style.backgroundImage = `url(${a.url})`;
+      pet.style.backgroundSize = `${Math.min(a.frames, cols) * frameW}px ${a.rows * frameH}px`;
+    }
     const i = Math.floor(animT * a.fps) % a.frames;
     pet.style.backgroundPosition = `${-(i % cols) * frameW}px ${-Math.floor(i / cols) * frameH}px`;
-    // the walk frames face right; mirror them when walking left
-    const flip = state === "walk" && facing < 0 ? " scaleX(-1)" : "";
-    pet.style.transform = `translateX(${x}px)${flip}`;
+    pet.style.transform = `translateX(${x}px)`;
   }
 
   function step(dt) {
@@ -83,7 +88,7 @@
   setState("walk");
   let last = performance.now();
   function frame(now) {
-    step(Math.min((now - last) / 1000, 0.1));
+    step(Math.min(Math.max((now - last) / 1000, 0), 0.1));   // the first stamp can be < last
     last = now;
     draw();
     requestAnimationFrame(frame);
